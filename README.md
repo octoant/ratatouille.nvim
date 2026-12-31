@@ -1,1 +1,1 @@
-# rainbow-brackets.nvim
+# ratatouille.nvim
