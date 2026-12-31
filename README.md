@@ -17,3 +17,6 @@ Like the dish, it is made of layers of different colors.
 
 > Status: early, not released yet.
 
+## License
+
+[MIT](LICENSE)
