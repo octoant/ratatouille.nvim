@@ -6,12 +6,13 @@
 --- ```
 local M = {}
 
---- Stores the options and defines the highlight groups.
+--- Stores the options, defines the highlight groups and starts drawing.
 --- Safe to call again: each call replaces the options as a whole.
 ---@param opts? ratatouille.Config|{} see `ratatouille.config`
 function M.setup(opts)
   require("ratatouille.config").setup(opts)
   require("ratatouille.highlights").setup()
+  require("ratatouille.render").setup()
 end
 
 return M
