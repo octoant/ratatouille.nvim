@@ -5,8 +5,6 @@ local validator = require("ratatouille.validator")
 
 local t = validator.types
 
-local M = {}
-
 ---@class (exact) ratatouille.Brackets
 ---@field round boolean
 ---@field square boolean
@@ -20,6 +18,9 @@ local M = {}
 ---@class (exact) ratatouille.Config
 ---@field brackets ratatouille.Brackets
 ---@field colors ratatouille.Colors
+
+---@class ratatouille.config : ratatouille.Config
+local M = {}
 
 ---@type table<string, ratatouille.SchemaElement>
 M.schema = {
