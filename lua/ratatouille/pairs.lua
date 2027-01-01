@@ -1,29 +1,43 @@
---- The pairs of brackets of one syntax tree.
-local M = {}
-
+--- The pairs of brackets of one syntax tree and how deep they nest.
+---
+--- Nothing walks the whole tree. The brackets of a pair are children of one
+--- node, so the pairs around a place are found by going up from it, and every
+--- node on the way is remembered. Drawing a line costs what the line and its
+--- ancestors cost, however long the file is.
 local config = require("ratatouille.config")
 local language = require("ratatouille.language")
+
+local M = {}
 
 ---@class ratatouille.Pair
 ---@field kind ratatouille.Kind
 ---@field node TSNode the one both brackets are children of
 ---@field open integer[] row, column where it starts, 0-based
 ---@field stop integer[] row, column right after it
+---@field level? integer see `Tree:level()`
+---@field outer? ratatouille.Pair|false see `Tree:outer()`
 
 ---@class ratatouille.Mark a part to color
 ---@field pair ratatouille.Pair
 ---@field end_col integer
 
 ---@class ratatouille.Found the blocks that a node makes
----@field list ratatouille.Pair[]
+---@field list ratatouille.Pair[] in the order they close: inner before outer
 ---@field marks table<string, ratatouille.Mark> by position
 
 ---@class ratatouille.Tree
 ---@field root TSNode
+---@field ranges Range4[]? the parts of the buffer an embedded tree covers
 ---@field lang ratatouille.Language
 ---@field pairs table<string, ratatouille.Found> by node id
+---@field around table<string, ratatouille.Pair|false> by node id
 local Tree = {}
 Tree.__index = Tree
+
+---@param row integer
+---@param col integer
+---@param other integer[] row, column
+local function before(row, col, other) return row < other[1] or (row == other[1] and col < other[2]) end
 
 --- A node with more children than this has its brackets, if any, among the
 --- first and the last `ENDS` of them: a long list, or the statements of a
@@ -37,13 +51,47 @@ local NOTHING = { list = {}, marks = {} }
 
 ---@param tree TSTree
 ---@param lang ratatouille.Language
+---@param embedded boolean whether the tree covers only parts of the buffer
 ---@return ratatouille.Tree
-function M.new(tree, lang)
+function M.new(tree, lang, embedded)
   return setmetatable({
     root = tree:root(),
+    ranges = embedded and tree:included_ranges(false) or nil,
     lang = lang,
     pairs = {},
+    around = {},
   }, Tree)
+end
+
+--- Whether some part of the row belongs to the tree.
+---@param row integer
+---@return boolean
+function Tree:has_row(row)
+  if not self.ranges then
+    return true
+  end
+  local first, last = self.ranges[1], self.ranges[#self.ranges]
+  return first ~= nil and first[1] <= row and row <= last[3]
+end
+
+--- Whether the pair is around the place, its own brackets included.
+---@param pair ratatouille.Pair
+---@param row integer
+---@param col integer
+---@return boolean
+local function contains(pair, row, col) return not before(row, col, pair.open) and before(row, col, pair.stop) end
+
+--- The innermost of the pairs around the place.
+---@param found ratatouille.Found
+---@param row integer
+---@param col integer
+---@return ratatouille.Pair?
+local function innermost(found, row, col)
+  for _, pair in ipairs(found.list) do
+    if contains(pair, row, col) then
+      return pair
+    end
+  end
 end
 
 --- The children of a node that can matter: all, or the ends of a long list.
@@ -91,18 +139,19 @@ function Tree:pairs_in(node)
   local found = { list = {}, marks = {} }
 
   local node_type = node:type()
-  local open = {} ---@type { close: string, node: TSNode }[]
+  local open = {} ---@type { close: string, node: TSNode, first: integer }[]
   for _, child in ipairs(children_of(node)) do
     local token = not child:named() and self.lang.tokens[child:type()]
     if
       not token
-      or not config.options.brackets[token.kind]
+      or not config.brackets[token.kind]
       or (token.kind == "angle" and not language.has_angles(node_type))
     then
       goto continue
     end
     if token.is_open then
-      table.insert(open, { close = token.close, node = child })
+      -- Pairs found from here on, up to its closing bracket, are inside it
+      table.insert(open, { close = token.close, node = child, first = #found.list + 1 })
       goto continue
     end
     local index = #open
@@ -122,6 +171,9 @@ function Tree:pairs_in(node)
         open = { open_row, open_end - 1 }, -- only the bracket of `${`, not its prefix
         stop = { close_row, close_end },
       }
+      for i = opener.first, #found.list do
+        found.list[i].outer = found.list[i].outer or pair
+      end
       table.insert(found.list, pair)
       add_mark(found, pair, opener.node, open_end - 1)
       add_mark(found, pair, child)
@@ -134,6 +186,65 @@ function Tree:pairs_in(node)
   end
   self.pairs[id] = found
   return found
+end
+
+--- The innermost block around a node; nil at the top level.
+---@param node TSNode
+---@return ratatouille.Pair?
+function Tree:pair_around(node)
+  local passed, result = {}, false
+  while true do
+    local id = node:id()
+    if self.around[id] ~= nil then
+      result = self.around[id]
+      break
+    end
+    table.insert(passed, id)
+    local parent = node:parent()
+    if not parent then
+      break
+    end
+    local row, col = node:start()
+    local pair = innermost(self:pairs_in(parent), row, col)
+    if pair then
+      result = pair
+      break
+    end
+    node = parent
+  end
+  for _, id in ipairs(passed) do
+    self.around[id] = result
+  end
+  return result or nil
+end
+
+--- The block right around another one; nil when it is at the top level.
+---@param pair ratatouille.Pair
+---@return ratatouille.Pair?
+function Tree:outer(pair)
+  if pair.outer == nil then
+    pair.outer = self:pair_around(pair.node) or false
+  end
+  return pair.outer or nil
+end
+
+--- How deep a block is nested: 1 at the top level.
+---@param pair ratatouille.Pair
+---@return integer
+function Tree:level(pair)
+  -- A loop and not a recursion: data files nest thousands deep
+  local inner = {}
+  local current = pair ---@type ratatouille.Pair?
+  while current and not current.level do
+    table.insert(inner, current)
+    current = self:outer(current)
+  end
+  local level = current and current.level or 0
+  for i = #inner, 1, -1 do
+    level = level + 1
+    inner[i].level = level
+  end
+  return pair.level
 end
 
 --- What a captured node is a part of.
