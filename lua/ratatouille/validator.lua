@@ -13,6 +13,12 @@ local M = {}
 ---@return ratatouille.Mismatch
 local function mismatch_at(path, expected, value) return { path = path, expected = expected, value = value } end
 
+--- The first mismatch in a table; `map()` leaves out what has none.
+---@param check fun(key: any, value: any): ratatouille.Mismatch?
+---@param ... any what `pairs()` or `ipairs()` returns
+---@return ratatouille.Mismatch?
+local function first_mismatch(check, ...) return vim.iter(...):map(check):next() end
+
 --- What a value has to be, and the check for it.
 ---@class (exact) ratatouille.Type
 ---@field expected string what a warning says the value should be
@@ -71,7 +77,34 @@ function M.types.any_of(...)
   local function is_any(value)
     return vim.iter(types):any(function(item) return not item.check(value, "") end)
   end
+
   return new_type(expected, type, is_any)
+end
+
+--- A list where every item is of one type.
+---@param item ratatouille.Type the type of every item
+---@param min? integer the smallest number of items (default: 0)
+---@return ratatouille.Type
+function M.types.array(item, min)
+  min = min or 0
+  local is_union = item.type:find("|", 1, true)
+  local expected = min > 0 and ("a list with %d or more items"):format(min) or "a list"
+  local type = (is_union and "(%s)[]" or "%s[]"):format(item.type)
+
+  return {
+    expected = expected,
+    type = type,
+    -- stylua: ignore
+    check = function(list, path)
+      if not vim.islist(list) or #list < min then
+        return mismatch_at(path, expected, list)
+      end
+      local function check_item(i, value)
+        return item.check(value, ("%s[%d]"):format(path, i))
+      end
+      return first_mismatch(check_item, ipairs(list))
+    end,
+  }
 end
 
 --- One entry of a schema: its type, its default and its text in the help.
@@ -84,11 +117,11 @@ end
 --- A new table with the default of every field.
 ---@param schema table<string, ratatouille.SchemaElement>
 ---@return table
-local function defaults_of(schema)
+function M.defaults(schema)
   local opts = {}
   for name, opt in pairs(schema) do
     if opt.fields and not opt.type then
-      opts[name] = defaults_of(opt.fields)
+      opts[name] = M.defaults(opt.fields)
     else
       opts[name] = vim.deepcopy(opt.default)
     end
@@ -133,7 +166,7 @@ end
 ---@return table opts
 ---@return string[] warnings
 function M.validate(given, schema, path)
-  local opts, warnings = defaults_of(schema), {}
+  local opts, warnings = M.defaults(schema), {}
   local not_table = M.types.table.check(given, path or "opts")
   if not_table then
     return opts, { describe(not_table) }
