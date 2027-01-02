@@ -18,8 +18,35 @@ FILTER ?=
 
 .PHONY: test
 
-test:
+test: parsers
 	$(NVIM) --headless --clean -u NONE -l tests/run.lua $(FILTER)
+
+################################################################################
+# Parsers
+################################################################################
+
+PARSERS_DIR := deps/parsers
+
+TREESITTER_VERSION := main
+TREESITTER_TAR := nvim-treesitter-$(TREESITTER_VERSION).tar.gz
+TREESITTER_URL_BASE := https://github.com/nvim-treesitter/nvim-treesitter/archive/refs/heads
+TREESITTER_URL := $(TREESITTER_URL_BASE)/$(TREESITTER_VERSION).tar.gz
+TREESITTER := deps/nvim-treesitter
+
+.INTERMEDIATE: $(TREESITTER_TAR)
+$(TREESITTER_TAR):
+	curl -fsSL -o $@ $(TREESITTER_URL)
+
+$(TREESITTER): $(TREESITTER_TAR)
+	mkdir -p $@
+	tar -xzf $< -C $@ --strip-components 1
+
+.PHONY: treesitter parsers
+
+treesitter: $(TREESITTER)
+
+parsers: treesitter
+	$(NVIM) --headless --clean -u NONE -l tests/parsers.lua $(TREESITTER) $(PARSERS_DIR)
 
 ################################################################################
 # Stylua
@@ -54,4 +81,3 @@ format: stylua
 
 format-check: stylua
 	$(STYLUA) --check $(STYLUA_SOURCES)
-
