@@ -17,6 +17,40 @@ Like the dish, it is made of layers of different colors.
 
 > Status: early, not released yet.
 
+## Requirements
+
+- Neovim >= 0.12
+- A treesitter parser for each language you edit.
+
+## Installation
+
+With the built-in package manager:
+
+```lua
+vim.pack.add({ "https://github.com/octoant/ratatouille.nvim" })
+require("ratatouille").setup()
+```
+
+With [lazy.nvim](https://github.com/folke/lazy.nvim):
+
+```lua
+{ "octoant/ratatouille.nvim", opts = {} }
+```
+
+## Usage
+
+### Commands
+
+| Command                                  |                                          |
+|------------------------------------------|------------------------------------------|
+| `:Ratatouille [toggle\|enable\|disable]` | the switch; with `!` for the buffer only |
+
+`vim.g.ratatouille = false` and `vim.b.ratatouille = false` are the switch from a config.
+
+### Highlight groups
+
+`RatatouilleN` for level `N`. Define any of them to replace it.
+
 ## License
 
 [MIT](LICENSE)
