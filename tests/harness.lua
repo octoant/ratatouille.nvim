@@ -12,6 +12,14 @@ vim.o.columns = 80
 vim.o.lines = 40
 vim.o.swapfile = false
 
+--- A warning that the test does not wait for fails it.
+---@diagnostic disable-next-line: duplicate-set-field
+function vim.notify(message, level)
+  if (level or 0) >= vim.log.levels.WARN then
+    error(message, 0)
+  end
+end
+
 --- How many columns of the window are compared.
 local COLUMNS = 60
 
@@ -104,6 +112,12 @@ end
 -- =============================================================================
 -- Expectations
 -- =============================================================================
+
+function ok(value, got)
+  if not value then
+    error(got == nil and "not true" or "not true, got " .. vim.inspect(got), 0)
+  end
+end
 
 function equals(got, expected)
   if not vim.deep_equal(got, expected) then
