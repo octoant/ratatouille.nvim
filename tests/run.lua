@@ -32,7 +32,7 @@ end
 ---@param counts { passed: integer, failed: integer, skipped: integer }
 ---@param output string
 local function report(name, counts, output)
-  local line = ("%-4s %-40s %3d passed"):format(counts.failed > 0 and "FAIL" or "ok", name, counts.passed)
+  local line = ("%-4s %-42s %3d passed"):format(counts.failed > 0 and "FAIL" or "ok", name, counts.passed)
   for _, key in ipairs({ "failed", "skipped" }) do
     line = line .. (counts[key] > 0 and (", %d %s"):format(counts[key], key) or "")
   end
