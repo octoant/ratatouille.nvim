@@ -21,11 +21,49 @@ local SKIPPED_BUFTYPES = { prompt = true, quickfix = true, terminal = true }
 ---@type ratatouille.Buffer
 local drawing
 
+---@param bufnr integer 0 for the current buffer
+---@return boolean
+local function is_enabled(bufnr)
+  local on = vim.b[bufnr].ratatouille
+  if on == nil then
+    on = vim.g.ratatouille
+  end
+  return on ~= false
+end
+
+---@param on boolean
+---@param buffer? boolean true: the current buffer only
+local function set_enabled(on, buffer)
+  if buffer then
+    vim.b.ratatouille = on
+  else
+    vim.g.ratatouille = on
+  end
+  M.redraw()
+end
+
+---@param buffer? boolean true: the current buffer only
+function M.enable(buffer) set_enabled(true, buffer) end
+
+---@param buffer? boolean true: the current buffer only
+function M.disable(buffer) set_enabled(false, buffer) end
+
+--- In the buffer, flips what is in effect there.
+---@param buffer? boolean true: the current buffer only
+function M.toggle(buffer)
+  local on = vim.g.ratatouille ~= false
+  if buffer then
+    on = is_enabled(0)
+  end
+  set_enabled(not on, buffer)
+end
+
 --- The state of the buffer, nil when nothing is drawn in it.
 ---@param bufnr integer
 ---@return ratatouille.Buffer?
 local function drawn_buffer(bufnr)
-  local buffer = not SKIPPED_BUFTYPES[vim.bo[bufnr].buftype] and buffer_of.get(bufnr)
+  local is_drawn = is_enabled(bufnr) and not SKIPPED_BUFTYPES[vim.bo[bufnr].buftype]
+  local buffer = is_drawn and buffer_of.get(bufnr)
   return buffer and buffer.parser and buffer or nil
 end
 

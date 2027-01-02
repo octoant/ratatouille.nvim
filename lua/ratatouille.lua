@@ -15,4 +15,16 @@ function M.setup(opts)
   require("ratatouille.render").setup()
 end
 
+--- Turns the plugin on, everywhere or in the current buffer.
+---@param buffer? boolean true: the current buffer only
+function M.enable(buffer) require("ratatouille.render").enable(buffer) end
+
+--- Turns the plugin off, everywhere or in the current buffer.
+---@param buffer? boolean true: the current buffer only
+function M.disable(buffer) require("ratatouille.render").disable(buffer) end
+
+--- Toggles the plugin, everywhere or in the current buffer.
+---@param buffer? boolean true: the current buffer only
+function M.toggle(buffer) require("ratatouille.render").toggle(buffer) end
+
 return M
