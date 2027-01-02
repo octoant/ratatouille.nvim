@@ -6,6 +6,7 @@
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 vim.opt.rtp:prepend(root)
 vim.opt.rtp:append(vim.env.PARSERS or (root .. "/deps/parsers"))
+vim.cmd("runtime plugin/ratatouille.lua")
 vim.cmd("silent! NoMatchParen") -- it paints over the bracket under the cursor
 vim.o.termguicolors = true
 vim.o.columns = 80
